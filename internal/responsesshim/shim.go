@@ -60,11 +60,15 @@ func TranslateRequest(raw []byte) (chatBody []byte, model string, stream bool, e
 		chat["max_tokens"] = v
 	}
 
-	// reasoning.effort is passed through verbatim: Copilot's chat surface
-	// ignores it on models that don't reason, and forwards it to the model
-	// otherwise. The proxy already validated the value.
-	if v, ok := req["reasoning"]; ok {
-		chat["reasoning"] = v
+	// The Responses API expresses reasoning effort as a nested object
+	// (`reasoning.effort`), but the Chat Completions surface expects a
+	// top-level string field (`reasoning_effort`). Translate between the two
+	// so the value actually reaches the upstream model. Chat surfaces ignore
+	// it on models that don't reason. The proxy already validated the value.
+	if r, ok := req["reasoning"].(map[string]any); ok {
+		if effort, ok := r["effort"].(string); ok && effort != "" {
+			chat["reasoning_effort"] = effort
+		}
 	}
 
 	messages, err := buildMessages(req)

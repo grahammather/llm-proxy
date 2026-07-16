@@ -486,11 +486,27 @@ func extractUsage(raw map[string]any) *Usage {
 				PromptTokens:     int(getInt64Or(usage, "prompt_tokens", 0)),
 				CompletionTokens: int(getInt64Or(usage, "completion_tokens", 0)),
 				TotalTokens:      int(getInt64Or(usage, "total_tokens", 0)),
-				ReasoningTokens:  int(getInt64Or(usage, "reasoning_tokens", 0)),
+				ReasoningTokens:  extractReasoningTokens(usage),
 			}
 		}
 	}
 	return nil
+}
+
+// extractReasoningTokens reads the reasoning token count from an upstream
+// usage object. OpenAI's current schema nests it under
+// `completion_tokens_details.reasoning_tokens`; older/simpler upstreams report
+// a flat `reasoning_tokens`. The nested form takes precedence, falling back to
+// the flat field for compatibility.
+func extractReasoningTokens(usage map[string]any) int {
+	if v, ok := usage["completion_tokens_details"]; ok {
+		if details, ok := v.(map[string]any); ok {
+			if n := getInt64Or(details, "reasoning_tokens", 0); n > 0 {
+				return int(n)
+			}
+		}
+	}
+	return int(getInt64Or(usage, "reasoning_tokens", 0))
 }
 
 func transformErrorResponse(statusCode int, data []byte) (*TransformResult, error) {

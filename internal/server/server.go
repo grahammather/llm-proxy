@@ -10,6 +10,7 @@
 //	POST /v1/completions            -> legacy completions
 //	POST /v1/embeddings             -> embeddings
 //	POST /v1/responses              -> unified response objects with reasoning effort support
+//	POST /v1/messages/count_tokens  -> provider-backed Anthropic input-token count
 //
 // The proxy strips the client's Authorization header before forwarding (the
 // upstream uses the backend's own credentials), and rewrites the request
@@ -98,6 +99,7 @@ func New(opts Options) *Server {
 	mux.HandleFunc("POST /v1/completions", s.handleCompletion)
 	mux.HandleFunc("POST /v1/embeddings", s.handleEmbedding)
 	mux.HandleFunc("POST /v1/responses", s.handleResponses)
+	mux.HandleFunc("POST /v1/messages/count_tokens", s.handleCountTokens)
 
 	s.httpServer = &http.Server{
 		Addr:              addr,

@@ -48,6 +48,39 @@ func TestTranslateRequest_StringInput(t *testing.T) {
 	}
 }
 
+func TestTranslateRequest_ReasoningEffortBecomesTopLevelField(t *testing.T) {
+	in := []byte(`{"model":"o1","input":"Solve","reasoning":{"effort":"high"}}`)
+	out, _, _, err := TranslateRequest(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var chat map[string]any
+	if err := json.Unmarshal(out, &chat); err != nil {
+		t.Fatal(err)
+	}
+	if chat["reasoning_effort"] != "high" {
+		t.Errorf("reasoning_effort = %v, want high", chat["reasoning_effort"])
+	}
+	if _, ok := chat["reasoning"]; ok {
+		t.Errorf("nested reasoning object should not be forwarded to chat surface")
+	}
+}
+
+func TestTranslateRequest_NoReasoningOmitsField(t *testing.T) {
+	in := []byte(`{"model":"gpt-4o","input":"Hi"}`)
+	out, _, _, err := TranslateRequest(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var chat map[string]any
+	if err := json.Unmarshal(out, &chat); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := chat["reasoning_effort"]; ok {
+		t.Errorf("reasoning_effort should be absent when no reasoning requested")
+	}
+}
+
 func TestTranslateRequest_ArrayInputFlattens(t *testing.T) {
 	in := []byte(`{
 		"model":"gpt-4o",

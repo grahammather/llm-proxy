@@ -122,6 +122,19 @@ type EmbeddingRequest struct {
 	Body  []byte
 }
 
+// TokenCountRequest carries an Anthropic-compatible input-token count request.
+// Body contains the original JSON with the routing prefix removed from model.
+type TokenCountRequest struct {
+	Model string
+	Body  []byte
+}
+
+// TokenCounter is an optional capability for providers with a native token-count
+// endpoint. Providers that do not implement it receive a 501 from the server.
+type TokenCounter interface {
+	CountTokens(ctx context.Context, req TokenCountRequest) (*Response, error)
+}
+
 // Reasoning holds optional reasoning parameters for /v1/responses requests.
 type Reasoning struct {
 	// Effort specifies the reasoning effort level. The proxy validates against

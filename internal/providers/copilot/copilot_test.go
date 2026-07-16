@@ -391,15 +391,22 @@ func TestRequestDeviceCode_FormEncoded(t *testing.T) {
 	}
 }
 
-// TestCompleteAndEmbed exercises the two non-chat dispatch paths to ensure
+// TestCompleteEmbedAndCountTokens exercises the non-chat dispatch paths to ensure
 // header injection and prefix-stripping work for them too.
-func TestCompleteAndEmbed(t *testing.T) {
+func TestCompleteEmbedAndCountTokens(t *testing.T) {
+	var countRequest *http.Request
+	var countBody []byte
 	mux := http.NewServeMux()
 	mux.HandleFunc("/completions", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, map[string]any{"ok": "comp"})
 	})
 	mux.HandleFunc("/embeddings", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, map[string]any{"ok": "emb"})
+	})
+	mux.HandleFunc("/v1/messages/count_tokens", func(w http.ResponseWriter, r *http.Request) {
+		countRequest = r.Clone(r.Context())
+		countBody, _ = io.ReadAll(r.Body)
+		writeJSON(w, map[string]any{"input_tokens": 123})
 	})
 	cpSrv := httptest.NewServer(mux)
 	defer cpSrv.Close()
@@ -445,6 +452,29 @@ func TestCompleteAndEmbed(t *testing.T) {
 	r2.Body.Close()
 	if r2.StatusCode != 200 {
 		t.Errorf("embed status = %d", r2.StatusCode)
+	}
+
+	r3, err := p.CountTokens(context.Background(), backend.TokenCountRequest{
+		Model: "gpt-4o", Body: []byte(`{"model":"gpt-4o","messages":[{"role":"user","content":"hi"}]}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r3.Body.Close()
+	if r3.StatusCode != 200 {
+		t.Errorf("count tokens status = %d", r3.StatusCode)
+	}
+	if countRequest == nil {
+		t.Fatal("count tokens request was not received")
+	}
+	if countRequest.Header.Get("Authorization") != "Bearer cop_xyz" {
+		t.Errorf("authorization header = %q", countRequest.Header.Get("Authorization"))
+	}
+	if countRequest.Header.Get("Editor-Version") == "" || countRequest.Header.Get("Copilot-Integration-Id") == "" {
+		t.Errorf("missing editor headers: %+v", countRequest.Header)
+	}
+	if string(countBody) != `{"model":"gpt-4o","messages":[{"role":"user","content":"hi"}]}` {
+		t.Errorf("count tokens body = %s", countBody)
 	}
 }
 

@@ -273,6 +273,14 @@ func (p *Provider) Embed(ctx context.Context, req backend.EmbeddingRequest) (*ba
 	return p.forward(ctx, "POST", "/embeddings", req.Body, false)
 }
 
+// CountTokens forwards an Anthropic-compatible token-count request to Copilot.
+func (p *Provider) CountTokens(ctx context.Context, req backend.TokenCountRequest) (*backend.Response, error) {
+	if err := p.allowed(req.Model); err != nil {
+		return nil, err
+	}
+	return p.forward(ctx, "POST", "/v1/messages/count_tokens", req.Body, false)
+}
+
 // Responses implements the OpenAI /v1/responses surface by translating the
 // request into a /chat/completions call against Copilot's upstream, then
 // translating the response (JSON or SSE) back into the Responses API shape.

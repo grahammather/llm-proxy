@@ -867,3 +867,69 @@ func TestMapStatusToErrorType(t *testing.T) {
 		})
 	}
 }
+
+func TestExtractReasoningTokens(t *testing.T) {
+	tests := []struct {
+		name  string
+		usage map[string]any
+		want  int
+	}{
+		{
+			name: "nested completion_tokens_details",
+			usage: map[string]any{
+				"completion_tokens_details": map[string]any{
+					"reasoning_tokens": float64(120),
+				},
+			},
+			want: 120,
+		},
+		{
+			name:  "flat reasoning_tokens fallback",
+			usage: map[string]any{"reasoning_tokens": float64(80)},
+			want:  80,
+		},
+		{
+			name: "nested takes precedence over flat",
+			usage: map[string]any{
+				"reasoning_tokens": float64(80),
+				"completion_tokens_details": map[string]any{
+					"reasoning_tokens": float64(120),
+				},
+			},
+			want: 120,
+		},
+		{
+			name:  "absent yields zero",
+			usage: map[string]any{"completion_tokens": float64(10)},
+			want:  0,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := extractReasoningTokens(tt.usage); got != tt.want {
+				t.Errorf("extractReasoningTokens() = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestExtractUsage_NestedReasoningTokens(t *testing.T) {
+	raw := map[string]any{
+		"usage": map[string]any{
+			"prompt_tokens":     float64(50),
+			"completion_tokens": float64(100),
+			"total_tokens":      float64(150),
+			"completion_tokens_details": map[string]any{
+				"reasoning_tokens": float64(80),
+			},
+		},
+	}
+	u := extractUsage(raw)
+	if u == nil {
+		t.Fatal("expected usage, got nil")
+	}
+	if u.ReasoningTokens != 80 {
+		t.Errorf("ReasoningTokens = %d, want 80", u.ReasoningTokens)
+	}
+}

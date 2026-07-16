@@ -66,6 +66,10 @@ func (f *fakeBackend) Responses(_ context.Context, r backend.ResponsesRequest) (
 	f.record("responses", r.Body)
 	return f.respond("responses", r.Body)
 }
+func (f *fakeBackend) CountTokens(_ context.Context, r backend.TokenCountRequest) (*backend.Response, error) {
+	f.record("count_tokens", r.Body)
+	return f.respond("count_tokens", r.Body)
+}
 
 func okResponse(body string) func(string, []byte) (*backend.Response, error) {
 	return func(string, []byte) (*backend.Response, error) {
@@ -147,6 +151,40 @@ func TestEndToEnd(t *testing.T) {
 		}
 		var captured map[string]any
 		if err := json.Unmarshal(b.get("chat"), &captured); err != nil {
+			t.Fatal(err)
+		}
+		if captured["model"] != "gpt-4o" {
+			t.Errorf("model = %v, want gpt-4o", captured["model"])
+		}
+	})
+
+	t.Run("count tokens routes and rewrites model", func(t *testing.T) {
+		b.respond = func(kind string, body []byte) (*backend.Response, error) {
+			if kind == "count_tokens" {
+				return okResponse(`{"input_tokens":123}`)(kind, body)
+			}
+			return okResponse(`{}`)(kind, body)
+		}
+		req := strings.NewReader(`{"model":"copilot/gpt-4o","messages":[{"role":"user","content":"hi"}]}`)
+		resp, err := http.Post(base+"/v1/messages/count_tokens", "application/json", req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != 200 {
+			t.Fatalf("status = %d", resp.StatusCode)
+		}
+		var out struct {
+			InputTokens int `json:"input_tokens"`
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+			t.Fatal(err)
+		}
+		if out.InputTokens != 123 {
+			t.Fatalf("input_tokens = %d", out.InputTokens)
+		}
+		var captured map[string]any
+		if err := json.Unmarshal(b.get("count_tokens"), &captured); err != nil {
 			t.Fatal(err)
 		}
 		if captured["model"] != "gpt-4o" {

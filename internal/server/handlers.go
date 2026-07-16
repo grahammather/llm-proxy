@@ -309,6 +309,33 @@ func (s *Server) handleEmbedding(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) handleCountTokens(w http.ResponseWriter, r *http.Request) {
+	body, ok := s.readBody(w, r)
+	if !ok {
+		return
+	}
+	route, _, rewritten, err := extractAndRewriteModel(body)
+	if err != nil {
+		writeAPIError(w, http.StatusBadRequest, "invalid_request_error", err.Error())
+		return
+	}
+	b, ok := s.lookupBackend(w, route.Backend)
+	if !ok {
+		return
+	}
+	counter, ok := b.(backend.TokenCounter)
+	if !ok {
+		writeAPIError(w, http.StatusNotImplemented, "not_implemented",
+			fmt.Sprintf("backend %q does not support token counting", b.Name()))
+		return
+	}
+	resp, err := counter.CountTokens(
+		r.Context(),
+		backend.TokenCountRequest{Model: route.Model, Body: rewritten},
+	)
+	s.writeRawUpstreamResponse(w, resp, err)
+}
+
 func (s *Server) handleResponses(w http.ResponseWriter, r *http.Request) {
 	body, ok := s.readBody(w, r)
 	if !ok {
@@ -494,6 +521,35 @@ func (s *Server) writeUpstreamResponse(w http.ResponseWriter, resp *backend.Resp
 	}
 	w.WriteHeader(transformed.StatusCode)
 	copyBody(w, transformed.Body, stream)
+}
+
+func (s *Server) writeRawUpstreamResponse(w http.ResponseWriter, resp *backend.Response, err error) {
+	if err != nil {
+		switch {
+		case errors.Is(err, backend.ErrUnsupported):
+			writeAPIError(w, http.StatusNotImplemented, "not_implemented", err.Error())
+		case errors.Is(err, backend.ErrUnknownModel):
+			writeAPIError(w, http.StatusNotFound, "invalid_request_error", err.Error())
+		default:
+			s.logger.Error("backend error", "err", err)
+			writeAPIError(w, http.StatusBadGateway, "upstream_error", err.Error())
+		}
+		return
+	}
+	if resp == nil {
+		writeAPIError(w, http.StatusBadGateway, "upstream_error", "empty response from backend")
+		return
+	}
+	for key, values := range resp.Header {
+		if isHopByHop(key) {
+			continue
+		}
+		for _, value := range values {
+			w.Header().Add(key, value)
+		}
+	}
+	w.WriteHeader(resp.StatusCode)
+	copyBody(w, resp.Body, false)
 }
 
 func isHopByHop(h string) bool {
